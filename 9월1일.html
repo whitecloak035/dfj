@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>순천시 병원 검색</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700&display=swap');
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+        }
+        .table-container {
+            max-height: 70vh;
+            overflow-y: auto;
+        }
+        th, td {
+            padding: 12px;
+        }
+        thead th {
+            position: sticky;
+            top: 0;
+            background-color: #f3f4f6;
+            z-index: 10;
+        }
+        .chart-container {
+            position: relative;
+            height: 300px;
+            width: 100%;
+        }
+    </style>
+    <!-- Chart.js 라이브러리 추가 -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-gray-100 p-8">
+    <div class="max-w-6xl mx-auto bg-white p-8 rounded-lg shadow-xl">
+        <h1 class="text-4xl font-bold text-center text-gray-800 mb-6">
+            순천시 의료기관 검색
+        </h1>
+        
+        <!-- 검색 입력 필드 -->
+        <div class="mb-6 flex justify-center">
+            <input 
+                type="text" 
+                id="search-input" 
+                placeholder="병원명, 주소, 전화번호 등으로 검색하세요..." 
+                class="w-full md:w-2/3 px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all duration-200"
+            >
+        </div>
+
+        <!-- 병원 구분별 그래프 -->
+        <div class="mb-8 p-4 bg-gray-50 rounded-lg shadow-inner">
+            <h2 class="text-xl font-semibold text-gray-700 mb-4 text-center">의료기관 구분별 현황</h2>
+            <div class="chart-container">
+                <canvas id="hospital-chart"></canvas>
+            </div>
+        </div>
+
+        <!-- 주소지별 그래프 -->
+        <div class="mb-8 p-4 bg-gray-50 rounded-lg shadow-inner">
+            <h2 class="text-xl font-semibold text-gray-700 mb-4 text-center">의료기관 주소(동/면)별 현황</h2>
+            <div class="chart-container">
+                <canvas id="district-chart"></canvas>
+            </div>
+        </div>
+
+        <!-- 병원 정보 테이블 -->
+        <div class="table-container border border-gray-200 rounded-lg shadow-sm">
+            <table class="w-full text-sm text-left text-gray-500">
+                <thead class="text-xs text-gray-700 uppercase bg-gray-50">
+                    <tr>
+                        <th scope="col" class="px-6 py-3 rounded-tl-lg">
+                            구분
+                        </th>
+                        <th scope="col" class="px-6 py-3">
+                            의료기관명
+                        </th>
+                        <th scope="col" class="px-6 py-3">
+                            의료기관주소(도로명)
+                        </th>
+                        <th scope="col" class="px-6 py-3 rounded-tr-lg">
+                            의료기관전화번호
+                        </th>
+                    </tr>
+                </thead>
+                <tbody id="hospital-table-body" class="divide-y divide-gray-200">
+                    <!-- Data will be populated by JavaScript -->
+                </tbody>
+            </table>
+        </div>
+
+        <!-- 출처 정보 -->
+        <div class="mt-8 text-center text-gray-500 text-sm">
+            <p>본 데이터는 **전라남도 순천시_병원(의원, 한의원, 치과의원) 현황_20210901.csv** 파일에 기반합니다.</p>
+        </div>
+    </div>
+
+    <script>
+        // CSV 데이터 직접 삽입
+        const csvData = `구분,의료기관명,의료기관주소(도로명),의료기관전화번호
+한의원,담뜰한의원,"전라남도 순천시 왕지로 36, 2층 203호 (왕지동)","061-762-7577"
+한의원,하얀미한의원,"전라남도 순천시 왕지4길 9-12, 2층 (왕지동)",""
+한의원,송인한의원,"전라남도 순천시 중앙로 75, 1층 (저전동)","061-753-2735"
+한의원,홍대영한의원,"전라남도 순천시 중앙로 146-1, 1층 (매곡동)","061-751-1075"
+한의원,지리산쌍계한의원,"전라남도 순천시 왕지2길 13-7, 2층 (왕지동)","061-721-0012"
+한의원,아이누리한의원,"전라남도 순천시 해룡면 매안로 145, 2층 202호","061-723-0275"
+한의원,산들한의원,"전라남도 순천시 삼산로 101, 2층 203호 (용당동, 주상복합)","061-753-3701"
+한의원,웃장부부한의원,"전라남도 순천시 중앙로 156 (매곡동)","061-743-7582"
+한의원,강용만한의원,"전라남도 순천시 장명로 25 (장천동)","061-741-2621"
+한의원,우리동네한의원,"전라남도 순천시 해룡면 신대2길 6, 2층 (신대리)","061-724-7582"
+한의원,오거리한의원,"전라남도 순천시 중앙로 369 (덕암동)","061-752-1275"
+치과의원,하나탑치과의원,"전라남도 순천시 해룡면 신대2길 6, 3층 301호 (신대리)","061-724-2875"
+치과의원,아이사랑치과의원,"전라남도 순천시 해룡면 장선배기길 272, 부영6차가동 2층 3,4호","061-725-2804"
+치과의원,프롬치과의원,"전라남도 순천시 왕궁길 47, 2층 (조례동)","061-725-2775"
+치과의원,순천수치과의원,"전라남도 순천시 중앙로 353, 2층 (가곡동)","061-752-6511"
+치과의원,박석환치과의원,"전라남도 순천시 해룡면 장선배기길 284, 청솔@상가동 201호","061-725-2882"
+치과의원,라임치과의원,"전라남도 순천시 이수로 321, 4층 (조례동)","061-721-2804"
+치과의원,스마일치과의원,"전라남도 순천시 해룡면 기적의도서관길 90, 2층 212호 (부영3차아파트)","061-724-2828"
+치과의원,누가치과의원,"전라남도 순천시 중앙로 74 (장천동)","061-744-9972"
+치과의원,아름드리치과의원,"전라남도 순천시 충효로 62 (조례동)","061-723-2828"
+치과의원,김철수치과의원,"전라남도 순천시 해룡면 매안2길 1, 2층 (신대리)","061-724-2887"
+치과의원,조례동플란트치과의원,"전라남도 순천시 조례못등길 10 (조례동)","061-722-2804"
+치과의원,새로운치과의원,"전라남도 순천시 중앙로 235-1 (매곡동)","061-754-2875"
+의원,연세내과의원,"전라남도 순천시 해룡면 향매로 71, 에코빌딩 403호","061-724-0017"
+의원,순천에이스정형외과의원,"전라남도 순천시 장명로 17, 3,4,5층 (장천동)","061-744-2875"
+의원,오거리내과의원,"전라남도 순천시 중앙로 370 (덕암동)","061-754-5252"
+의원,순천정형외과의원,"전라남도 순천시 중앙로 48 (장천동)","061-744-2875"
+의원,미즈아이여성의원,"전라남도 순천시 해룡면 매안로 149, 3층","061-723-0100"
+의원,서울내과의원,"전라남도 순천시 남신월길 47 (가곡동)","061-752-1323"
+의원,김선진의원,"전라남도 순천시 연향번영길 101 (연향동)","061-721-3310"
+의원,서울김내과의원,"전라남도 순천시 중앙로 177 (매곡동)","061-754-7275"
+의원,최선준의원,"전라남도 순천시 조례1길 12 (조례동)","061-725-7767"
+의원,순천속편한내과의원,"전라남도 순천시 장명로 27, 2층 (장천동)","061-746-8888"
+의원,박내과의원,"전라남도 순천시 금곡길 16 (저전동)","061-754-8888"
+의원,연세소아청소년과의원,"전라남도 순천시 해룡면 신대2길 6, 4층 402호 (신대리)","061-724-2824"
+의원,윤정형외과의원,"전라남도 순천시 도사동 도신1길 16-11","061-742-1542"
+의원,베베소아청소년과의원,"전라남도 순천시 해룡면 신대2길 6, 3층 302호 (신대리)","061-724-2852"
+의원,김석규의원,"전라남도 순천시 연향상가2길 13 (연향동)","061-723-3323"
+의원,정승정형외과의원,"전라남도 순천시 해룡면 신대2길 6, 2층 201호 (신대리)","061-724-2808"
+의원,서정내과의원,"전라남도 순천시 해룡면 매안로 149, 2층 (신대리)","061-723-2815"
+의원,전현민의원,"전라남도 순천시 중앙로 115 (매곡동)","061-755-9275"
+의원,임종대정형외과의원,"전라남도 순천시 해룡면 신대2길 6, 4층 401호 (신대리)","061-724-2824"
+의원,조례동정형외과의원,"전라남도 순천시 조례1길 12 (조례동)","061-725-2775"
+의원,미래내과의원,"전라남도 순천시 조례1길 29 (조례동)","061-721-2804"
+의원,유내과의원,"전라남도 순천시 해룡면 신대2길 6, 5층 502호 (신대리)","061-724-2882"
+의원,해오름소아청소년과의원,"전라남도 순천시 연향3로 47, 2층 (연향동)","061-724-2828"
+의원,정내과의원,"전라남도 순천시 충효로 62 (조례동)","061-723-2828"
+의원,연향내과의원,"전라남도 순천시 비봉2길 1 (연향동)","061-723-2887"
+의원,조례동플란트치과의원,"전라남도 순천시 조례못등길 10 (조례동)","061-722-2804"
+의원,새로운치과의원,"전라남도 순천시 중앙로 235-1 (매곡동)","061-754-2875"
+치과의원,순천서울치과의원,"전라남도 순천시 연향번영길 86 (연향동)","061-723-2875"
+의원,가온의원,"전라남도 순천시 해룡면 신대2길 6, 5층 501호 (신대리)","061-724-2882"
+의원,순천연세가정의학과,"전라남도 순천시 해룡면 신대2길 6, 3층 303호 (신대리)","061-724-2824"`;
+
+        // 데이터를 파싱하고 배열로 변환하는 함수
+        function parseCsv(csv) {
+            const lines = csv.trim().split('\n');
+            const headers = lines[0].split(',');
+            const data = [];
+            for (let i = 1; i < lines.length; i++) {
+                const values = lines[i].split(/,(?=(?:(?:[^"]*"){2})*[^"]*$)/);
+                let row = {};
+                for (let j = 0; j < headers.length; j++) {
+                    row[headers[j]] = values[j] ? values[j].replace(/"/g, '').trim() : '';
+                }
+                data.push(row);
+            }
+            return data;
+        }
+
+        // 초기 데이터 로드 및 테이블 렌더링
+        let allHospitals = parseCsv(csvData);
+        const tableBody = document.getElementById('hospital-table-body');
+        const searchInput = document.getElementById('search-input');
+        const chartCanvas = document.getElementById('hospital-chart');
+        const districtChartCanvas = document.getElementById('district-chart');
+        let hospitalChart;
+        let districtChart;
+
+        function renderTable(hospitals) {
+            tableBody.innerHTML = '';
+            hospitals.forEach(hospital => {
+                const row = document.createElement('tr');
+                row.classList.add('bg-white', 'hover:bg-gray-50', 'transition-colors', 'duration-200');
+                row.innerHTML = `
+                    <td class="px-6 py-4 whitespace-nowrap">${hospital['구분']}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">${hospital['의료기관명']}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">${hospital['의료기관주소(도로명)']}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">${hospital['의료기관전화번호'] || '-'}</td>
+                `;
+                tableBody.appendChild(row);
+            });
+        }
+        
+        // 병원 구분별 차트 렌더링 함수
+        function renderHospitalTypeChart(hospitals) {
+            if (hospitalChart) {
+                hospitalChart.destroy();
+            }
+
+            const counts = {};
+            hospitals.forEach(hospital => {
+                const type = hospital['구분'];
+                counts[type] = (counts[type] || 0) + 1;
+            });
+
+            const labels = Object.keys(counts);
+            const data = Object.values(counts);
+
+            hospitalChart = new Chart(chartCanvas, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: '의료기관 수',
+                        data: data,
+                        backgroundColor: [
+                            'rgba(59, 130, 246, 0.6)', // blue-500
+                            'rgba(16, 185, 129, 0.6)', // emerald-500
+                            'rgba(245, 158, 11, 0.6)'  // amber-500
+                        ],
+                        borderColor: [
+                            'rgba(59, 130, 246, 1)',
+                            'rgba(16, 185, 129, 1)',
+                            'rgba(245, 158, 11, 1)'
+                        ],
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: {
+                                precision: 0
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            display: false
+                        }
+                    }
+                }
+            });
+        }
+
+        // 주소지별 차트 렌더링 함수
+        function renderDistrictChart(hospitals) {
+            if (districtChart) {
+                districtChart.destroy();
+            }
+
+            const counts = {};
+            hospitals.forEach(hospital => {
+                // 주소에서 (동) 또는 (면) 부분을 추출
+                const address = hospital['의료기관주소(도로명)'];
+                const match = address.match(/\(([^)]+)\)/);
+                const district = match ? match[1] : '기타';
+                counts[district] = (counts[district] || 0) + 1;
+            });
+
+            const labels = Object.keys(counts).sort();
+            const data = labels.map(label => counts[label]);
+
+            districtChart = new Chart(districtChartCanvas, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: '의료기관 수',
+                        data: data,
+                        backgroundColor: 'rgba(239, 68, 68, 0.6)', // red-500
+                        borderColor: 'rgba(239, 68, 68, 1)',
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: {
+                                precision: 0
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            display: false
+                        }
+                    }
+                }
+            });
+        }
+
+        // 검색 기능
+        function filterHospitals() {
+            const searchTerm = searchInput.value.toLowerCase();
+            const filteredHospitals = allHospitals.filter(hospital => {
+                return Object.values(hospital).some(value => {
+                    return value.toLowerCase().includes(searchTerm);
+                });
+            });
+            renderTable(filteredHospitals);
+            renderHospitalTypeChart(filteredHospitals);
+            renderDistrictChart(filteredHospitals);
+        }
+
+        // 초기 렌더링
+        renderTable(allHospitals);
+        renderHospitalTypeChart(allHospitals);
+        renderDistrictChart(allHospitals);
+        
+        // 입력 이벤트 리스너
+        searchInput.addEventListener('keyup', filterHospitals);
+    </script>
+</body>
+</html>
